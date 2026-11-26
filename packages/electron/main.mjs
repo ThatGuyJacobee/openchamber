@@ -82,7 +82,8 @@ import {
 } from './desktop-hosts-storage.mjs';
 import { COMMANDS_SAFE_FOR_REMOTE, isSplashColor, parseTrayLocale, redactHostsConfigForRemote } from './remote-page-policy.mjs';
 import { connectDefaultSshInstanceAtStartup, resolveDefaultSshInstanceId } from './startup-ssh.mjs';
-import { findReusableHostWindowIndex, normalizeNotificationInput, readTrimmedString, resolveHostEntryForRuntimeKey, resolveWindowHostId, runtimeKeyForDeepLinkHost, stampForwardedNotification } from './notification-host-routing.mjs';
+import { findReusableHostWindowIndex, normalizeNotificationInput, readTrimmedString, resolveHostEntryForRuntimeKey, resolveWindowHostId, runtimeKeyForDeepLinkHost, stampForwardedNotification, windowRouteEvent, withWindowRoute } from './notification-host-routing.mjs';
+import { createTrackerItemClicks } from './notification-tracker-item.mjs';
 import { isPackagedUiRuntimeRequest } from './packaged-ui-routing.mjs';
 import { openWindowProjectInSshEditor } from './ssh-editor-url.mjs';
 import { RUNTIME_CONFIG_SCRIPT, RUNTIME_CONFIG_SCRIPT_PATHNAME, createRuntimeConfigGate, injectRuntimeConfig, isRuntimeConfigFrame } from './packaged-runtime-config.mjs';
@@ -1329,6 +1330,7 @@ const maybeShowNativeNotification = (rawInput) => {
   const release = () => { activeNotifications.delete(notification); };
 
   notification.on('click', () => {
+    if (!sessionId && trackerItemClicks.openFromNotification({ itemUrl: payload.itemUrl, directory, runtimeKey }, release)) return;
     const receivingKey = readTrimmedString(primaryEventWindow()?.__ocRuntimeKey);
     if (!runtimeKey || !receivingKey || runtimeKey === receivingKey) {
       focusForegroundWindow();
@@ -2524,7 +2526,7 @@ const createBrowserWindow = ({ label, restoreGeometry, url, runtimeConfig = {}, 
 
   browserWindow.webContents.on('did-navigate', (_event, url) => {
     if (!isAppUiNavigationTarget(url)) browserWindow.__ocRuntimeKey = null;
-    if (browserWindow === state.mainWindow) mainWindowSessionLinkGate.documentReplaced();
+    if (browserWindow === state.mainWindow) { mainWindowSessionLinkGate.documentReplaced(); trackerItemClicks.documentReplaced(); }
   });
   browserWindow.webContents.on('did-start-navigation', (details) => {
     if (browserWindow === state.mainWindow && details.isMainFrame && !details.isSameDocument) {
@@ -2722,18 +2724,6 @@ const sessionRouteFromUrl = (raw) => {
   }
 };
 
-const withSessionRoute = (windowUrl, route) => {
-  if (!route) return windowUrl;
-  try {
-    const url = new URL(windowUrl);
-    url.searchParams.set('session', route.sessionId);
-    if (route.messageId) url.searchParams.set('message', route.messageId);
-    return url.toString();
-  } catch {
-    return windowUrl;
-  }
-};
-
 const findConfiguredHostForUrl = (raw) => {
   let origin;
   try {
@@ -2779,10 +2769,10 @@ const openHostWindow = async (host, route = null, { reuseOpenWindow = false } = 
     existing.focus();
     if (!route) return;
     if (existing.webContents.isLoading() && existing.__ocHostWindowBaseUrl) {
-      await navigateWindow(existing, withSessionRoute(existing.__ocHostWindowBaseUrl, route), { allowAbort: true });
+      await navigateWindow(existing, withWindowRoute(existing.__ocHostWindowBaseUrl, route), { allowAbort: true });
       return;
     }
-    emitToWindow(existing, 'openchamber:open-session', route);
+    emitToWindow(existing, ...windowRouteEvent(route));
     return;
   }
 
@@ -2806,12 +2796,17 @@ const openHostWindow = async (host, route = null, { reuseOpenWindow = false } = 
       requestHeaders: sanitizeRuntimeRequestHeaders(host.requestHeaders || {}),
     };
   }
-  const browserWindow = await createAdditionalWindow(withSessionRoute(windowUrl, route), { ...runtimeConfig, explicitRuntime: true });
+  const browserWindow = await createAdditionalWindow(withWindowRoute(windowUrl, route), { ...runtimeConfig, explicitRuntime: true });
   if (browserWindow) {
     browserWindow.__ocHostWindowId = host.id;
     browserWindow.__ocHostWindowBaseUrl = windowUrl;
   }
 };
+
+const trackerItemClicks = createTrackerItemClicks({
+  app, getMainWindow: () => state.mainWindow, showWindow, emitToWindow, openMainWindow, openHostWindow, hostRoutingContext, log,
+  isMainWindowReady: isMainWindowReadyForDeepLink,
+});
 
 const createAdditionalWindow = async (url, runtimeConfig = {}) => {
   if (!state.startupResolved || !url) return null;
@@ -4675,6 +4670,8 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
     case 'desktop_take_pending_extension_installs':
       if (!browserWindow || !state.mainWindow || browserWindow.id !== state.mainWindow.id) return [];
       return takePendingExtensionInstalls();
+    case 'desktop_take_pending_tracker_item':
+      return trackerItemClicks.take(browserWindow);
     case 'desktop_take_pending_session_links':
       if (!browserWindow || !state.mainWindow || browserWindow.id !== state.mainWindow.id) return [];
       mainWindowSessionLinkGate.documentAsked();
@@ -4693,6 +4690,9 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
       await openHostWindow(host, parseSessionRoute(sessionId, messageId || null), { reuseOpenWindow: true });
       return { opened: true };
     }
+
+    case 'desktop_open_host_tracker_item':
+      return trackerItemClicks.openInHostWindow(args);
 
     case 'desktop_focus_main_window': {
       const sessionId = typeof args.sessionId === 'string' ? args.sessionId.trim() : '';
