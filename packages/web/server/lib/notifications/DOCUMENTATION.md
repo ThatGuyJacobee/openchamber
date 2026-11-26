@@ -399,7 +399,7 @@ A merge is often started from a worktree, and "Archive a worktree after its PR i
 
 ### Why the click does not read "Open issues and pull requests in OpenChamber"
 
-That setting (`openTrackerLinksOnBoard`) decides where links in chat open. The notification is OpenChamber's own and its click already brings the app forward, so it opens the pull request in OpenChamber whenever the pull request's project is open here, and in the browser otherwise (maintainer decision, OPE-381).
+That setting (`openTrackerLinksOnBoard`) decides where links in chat open. The notification is OpenChamber's own and its click already brings the app forward, so it opens the pull request in OpenChamber whenever the pull request's project is open here, and in the browser otherwise (decided in OPE-381).
 
 ### Why pull-request and plugin tags use a digest and not the reference they name
 

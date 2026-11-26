@@ -124,7 +124,7 @@ item on a known host). The worker never adds the marker to a tab it navigates,
 so a tab the user already had open, a route the user opened themselves or a
 route without the marker never leaves the app. A crafted marker can only lead to
 an item on a known host. Without a toast there is no new text to show
-(maintainer decision, OPE-381).
+(decided in OPE-381).
 
 ### Why acknowledged app navigation and not unconditional document navigation
 
