@@ -130,6 +130,8 @@ function requestAppNavigation(client: WindowClient, url: string): Promise<Naviga
   });
 }
 
+const focusHandled = (client: WindowClient): Promise<void> => client.focus().then(() => undefined, () => undefined);
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
@@ -148,20 +150,22 @@ self.addEventListener('notificationclick', (event) => {
       includeUncontrolled: true,
     });
 
+    const asksFirst = new URL(target).searchParams.has('item');
     for (const client of windowClients) {
       try {
+        if (!asksFirst) await client.focus();
         const reply = await requestAppNavigation(client, target);
         if (typeof reply === 'object') {
           await self.clients.openWindow(reply.openWindow);
           return;
         }
         if (reply) {
-          await client.focus();
+          if (asksFirst) await focusHandled(client);
           return;
         }
         const navigated = await client.navigate(target);
         if (navigated) {
-          await navigated.focus();
+          if (asksFirst) await focusHandled(navigated);
           return;
         }
       } catch {

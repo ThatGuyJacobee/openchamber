@@ -28,10 +28,14 @@ window focus, acknowledgement deadlines, and document-navigation fallback.
   session to resolve, never after. Settings the user opens while a cold session
   link is still loading the global list stay open, and the completed route's
   normalization writes them into the URL.
-- The worker messages the page before it focuses anything and waits at most
-  1500 ms for acceptance, 3000 ms for an `item` route. Missing or negative
+- For a route without `item` (a session) the worker focuses the window first,
+  then messages the page; for an `item` route it messages the page first and
+  focuses only once the page took the route or a navigation landed. It waits at
+  most 1500 ms for acceptance, 3000 ms for an `item` route. Missing or negative
   acknowledgement falls back to document navigation; a closed client does not
-  prevent trying another client or opening a window. The page answers `true`,
+  prevent trying another client or opening a window. Once the page took the
+  route or a navigation returned a client, the click is handled even if the
+  browser refuses the focus. The page answers `true`,
   `false`, or `{ type: 'open-window', url }`, which the worker opens itself. It
   sends the object, and holds an `item` answer, only when the request carries
   `canOpenWindow`; it answers a full second before the deadline, since a hidden
@@ -111,7 +115,8 @@ Chrome blocks its own `window.open`; the worker may still open one window while
 its click is pending. For an `item` route the page holds its answer until the
 app decides (or until shortly before the worker's deadline) and hands the
 address to the worker. Focusing a window first would spend that one chance, so
-the worker asks before it focuses. When no app window is open, the worker opens
+for an `item` route the worker asks before it focuses; any other route keeps
+focus first, so the window comes forward at once even when the page is slow. When no app window is open, the worker opens
 the app on the route with `itemTab=1`, and that tab, having no window to hand the
 address to, replaces itself with the item's address (`loadedTab` in
 `lib/trackerItemRequests.ts`; web only, not as an installed app, and only for an
