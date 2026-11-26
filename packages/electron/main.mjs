@@ -2526,7 +2526,7 @@ const createBrowserWindow = ({ label, restoreGeometry, url, runtimeConfig = {}, 
 
   browserWindow.webContents.on('did-navigate', (_event, url) => {
     if (!isAppUiNavigationTarget(url)) browserWindow.__ocRuntimeKey = null;
-    if (browserWindow === state.mainWindow) { mainWindowSessionLinkGate.documentReplaced(); trackerItemClicks.documentReplaced(); }
+    if (browserWindow === state.mainWindow) mainWindowSessionLinkGate.documentReplaced();
   });
   browserWindow.webContents.on('did-start-navigation', (details) => {
     if (browserWindow === state.mainWindow && details.isMainFrame && !details.isSameDocument) {

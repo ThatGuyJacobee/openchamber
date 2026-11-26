@@ -34,13 +34,20 @@ export const useDesktopTrackerItemClicks = (): void => {
       const item = desktopTrackerItemSchema.safeParse(event instanceof CustomEvent ? event.detail : null);
       if (item.success) openDesktopTrackerItem(item.data);
     };
+    const takeWaiting = () => {
+      void invokeDesktop('desktop_take_pending_tracker_item').then((pending) => {
+        const item = desktopTrackerItemSchema.safeParse(pending);
+        if (item.success) openDesktopTrackerItem(item.data);
+      }, (error) => {
+        console.warn('Failed to read the pending tracker item', error);
+      });
+    };
     window.addEventListener('openchamber:open-tracker-item', handler);
-    void invokeDesktop('desktop_take_pending_tracker_item').then((pending) => {
-      const item = desktopTrackerItemSchema.safeParse(pending);
-      if (item.success) openDesktopTrackerItem(item.data);
-    }, (error) => {
-      console.warn('Failed to read the pending tracker item', error);
-    });
-    return () => window.removeEventListener('openchamber:open-tracker-item', handler);
+    window.addEventListener('openchamber:tracker-item-waiting', takeWaiting);
+    takeWaiting();
+    return () => {
+      window.removeEventListener('openchamber:open-tracker-item', handler);
+      window.removeEventListener('openchamber:tracker-item-waiting', takeWaiting);
+    };
   }, []);
 };

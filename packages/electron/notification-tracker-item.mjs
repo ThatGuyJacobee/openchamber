@@ -6,7 +6,6 @@ export const createTrackerItemClicks = ({
   app, getMainWindow, showWindow, emitToWindow, openMainWindow, openHostWindow, hostRoutingContext, isMainWindowReady, log, now = Date.now,
 }) => {
   let pending = null;
-  let listening = false;
   const hold = (target) => {
     pending = { target, at: now() };
   };
@@ -21,9 +20,9 @@ export const createTrackerItemClicks = ({
   };
 
   const open = async (target) => {
+    hold(target);
     const main = liveMainWindow();
     if (!main) {
-      hold(target);
       await openMainWindow();
       return;
     }
@@ -36,11 +35,7 @@ export const createTrackerItemClicks = ({
     } else if (process.platform === 'darwin') {
       app.focus({ steal: true });
     }
-    if (isMainWindowReady() && listening) {
-      emitToWindow(main, 'openchamber:open-tracker-item', target);
-      return;
-    }
-    hold(target);
+    if (isMainWindowReady()) emitToWindow(main, 'openchamber:tracker-item-waiting');
   };
 
   return {
@@ -56,11 +51,7 @@ export const createTrackerItemClicks = ({
     take: (browserWindow) => {
       const main = getMainWindow();
       if (!browserWindow || !main || browserWindow.id !== main.id) return null;
-      listening = true;
       return takePending();
-    },
-    documentReplaced: () => {
-      listening = false;
     },
     openInHostWindow: async (args) => {
       const runtimeKey = readTrimmedString(args.runtimeKey);
